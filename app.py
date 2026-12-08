@@ -46,7 +46,7 @@ try:
         client = genai.Client(api_key=api_key)
         api_key_configured = True
     else:
-        st.error("⚠️ GEMINI_API_KEY is not configured. Please add it to your Streamlit secrets.")
+        st.error("⚠️ GEMINI_API_KEY is not configured in Secrets.")
 except Exception as e:
     st.error(f"Error initializing API: {e}")
 
@@ -112,7 +112,7 @@ if execute_btn:
 
             try:
                 response = client.models.generate_content(
-                    model='gemini-1.5-flash',
+                    model='gemini-2.5-flash',
                     contents=prompt,
                 )
                 
