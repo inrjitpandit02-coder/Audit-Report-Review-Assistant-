@@ -70,8 +70,9 @@ def generate_review(prompt):
     errors = []
     attempts = []
     if groq_client:
-        attempts.append(("Groq Llama 3.3 70B", groq_client, "llama-3.3-70b-versatile"))
-        attempts.append(("Groq Llama 3.1 8B", groq_client, "llama-3.1-8b-instant"))
+        attempts.append(("Groq GPT-OSS 120B", groq_client, "openai/gpt-oss-120b"))
+        attempts.append(("Groq Llama 4 Scout", groq_client, "meta-llama/llama-4-scout-17b-16e-instruct"))
+        attempts.append(("Groq GPT-OSS 20B", groq_client, "openai/gpt-oss-20b"))
     if gemini_client:
         attempts.append(("Gemini 2.5 Flash-Lite", gemini_client, "gemini-2.5-flash-lite"))
 
