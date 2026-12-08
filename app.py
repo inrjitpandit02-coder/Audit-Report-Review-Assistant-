@@ -39,12 +39,18 @@ if not check_password():
     st.stop()
 
 # Initialize AI Service
+api_key_configured = False
 try:
-    genai.configure(api_key=st.secrets["GEMINI_API_KEY"])
-    model = genai.GenerativeModel('gemini-pro')
+    api_key = st.secrets.get("GEMINI_API_KEY", "")
+    if api_key and "PASTE" not in api_key:
+        genai.configure(api_key=api_key)
+        # We use gemini-1.5-flash as it is the most modern, stable model
+        model = genai.GenerativeModel('gemini-1.5-flash')
+        api_key_configured = True
+    else:
+        st.error("⚠️ GEMINI_API_KEY is not configured or still contains the placeholder text! Please check your Streamlit Advanced Secrets.")
 except Exception as e:
-    st.error("Missing GEMINI_API_KEY in system settings.")
-    st.stop()
+    st.error(f"Error initializing API: {e}")
 
 # Layout of the Application
 st.sidebar.title("⚙️ Quality Control Panel")
@@ -71,7 +77,9 @@ draft_input = st.text_area(
 execute_btn = st.button("🚀 Analyze & Generate Correction", type="primary")
 
 if execute_btn:
-    if not draft_input.strip():
+    if not api_key_configured:
+        st.error("Cannot proceed: API Key is invalid or not found in Secrets.")
+    elif not draft_input.strip():
         st.warning("Please paste some text first!")
     else:
         with st.spinner("Reviewing draft report content..."):
@@ -95,7 +103,7 @@ if execute_btn:
 
             Format your reply exactly with these sections:
             ---1. SCORE & SUMMARY---
-            Provide a score from 0-100% and a brief summary.
+            Provide a score from 0-100% and a brief summary of flaws.
             
             ---2. CRITICAL FLAWS FOUND---
             Detail all violations of the 7 criteria.
