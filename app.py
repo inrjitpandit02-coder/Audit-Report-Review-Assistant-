@@ -29,7 +29,7 @@ if not check_password():
     st.stop()
 
 # 3. GEMINI - FIXED MODEL
-MODEL_NAME = "gemini-2.5-flash"  # CORRECT MODEL. Do not use gemini-3.8-flash
+MODEL_NAME = "gemini-3.5-flash"  # CORRECT MODEL. Do not use gemini-3.8-flash
 
 try:
     api_key = st.secrets.get("GEMINI_API_KEY", "").strip()
