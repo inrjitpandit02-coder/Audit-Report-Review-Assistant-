@@ -1,5 +1,5 @@
 import streamlit as st
-import google.generativeai as genai
+from google import genai
 
 # Page Setup
 st.set_page_config(
@@ -38,17 +38,15 @@ def check_password():
 if not check_password():
     st.stop()
 
-# Initialize AI Service
+# Initialize Modern GenAI Service
 api_key_configured = False
 try:
     api_key = st.secrets.get("GEMINI_API_KEY", "")
     if api_key and "PASTE" not in api_key:
-        genai.configure(api_key=api_key)
-        # We use gemini-1.5-flash as it is the most modern, stable model
-        model = genai.GenerativeModel('gemini-1.5-flash')
+        client = genai.Client(api_key=api_key)
         api_key_configured = True
     else:
-        st.error("⚠️ GEMINI_API_KEY is not configured or still contains the placeholder text! Please check your Streamlit Advanced Secrets.")
+        st.error("⚠️ GEMINI_API_KEY is not configured. Please add it to your Streamlit secrets.")
 except Exception as e:
     st.error(f"Error initializing API: {e}")
 
@@ -113,7 +111,11 @@ if execute_btn:
             """
 
             try:
-                response = model.generate_content(prompt)
+                response = client.models.generate_content(
+                    model='gemini-1.5-flash',
+                    contents=prompt,
+                )
+                
                 parts = response.text.split("---")
                 score_sec, flaws_sec, rectified_sec = "", "", ""
 
