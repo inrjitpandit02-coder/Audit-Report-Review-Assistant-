@@ -1,6 +1,5 @@
 import streamlit as st
-from google import genai
-from google.genai import types
+from openai import OpenAI
 from docx import Document
 import io
 
@@ -28,17 +27,21 @@ def check_password():
 if not check_password():
     st.stop()
 
-# 3. GEMINI - FIXED MODEL
-MODEL_NAME = "gemini-3.5-flash"  # CORRECT MODEL. Do not use gemini-3.8-flash
+# 3. GROQ AI - AUTO FALLBACK SYSTEM
+groq_key = st.secrets.get("GROQ_API_KEY", "").strip()
+gemini_key = st.secrets.get("GEMINI_API_KEY", "").strip()
 
-try:
-    api_key = st.secrets.get("GEMINI_API_KEY", "").strip()
-    if not api_key:
-        st.error("GEMINI_API_KEY missing in Secrets.")
-        st.stop()
-    client = genai.Client(api_key=api_key)
-except Exception as e:
-    st.error(f"AI initialization error: {e}")
+groq_client = None
+gemini_client = None
+
+if groq_key:
+    groq_client = OpenAI(api_key=groq_key, base_url="https://api.groq.com/openai/v1")
+
+if gemini_key and "AQ." not in gemini_key:
+    gemini_client = OpenAI(api_key=gemini_key, base_url="https://generativelanguage.googleapis.com/v1beta/openai/")
+
+if not groq_client and not gemini_client:
+    st.error("❌ No API Key found. Add GROQ_API_KEY in Streamlit Secrets and Reboot app.")
     st.stop()
 
 # 4. FUNCTIONS
@@ -63,23 +66,45 @@ def extract_document(uploaded_file):
         raise ValueError("Only .docx and .txt supported.")
 
 def generate_review(prompt):
-    """Streaming version - shows output live, no buffering freeze"""
-    full_text = ""
     placeholder = st.empty()
-    placeholder.info("⏳ Generating live... Please wait, do not refresh.")
-    stream = client.models.generate_content_stream(
-        model=MODEL_NAME,
-        contents=prompt,
-        config=types.GenerateContentConfig(temperature=0.2, max_output_tokens=8192)
-    )
-    for chunk in stream:
-        if chunk.text:
-            full_text += chunk.text
-            placeholder.markdown(full_text)
+    errors = []
+    attempts = []
+    if groq_client:
+        attempts.append(("Groq Llama 3.3 70B", groq_client, "llama-3.3-70b-versatile"))
+        attempts.append(("Groq Llama 3.1 8B", groq_client, "llama-3.1-8b-instant"))
+    if gemini_client:
+        attempts.append(("Gemini 2.5 Flash-Lite", gemini_client, "gemini-2.5-flash-lite"))
+
+    for label, client_obj, model_name in attempts:
+        try:
+            placeholder.info(f"⏳ Generating live with {label}... Please wait, do not refresh.")
+            full_text = ""
+            stream = client_obj.chat.completions.create(
+                model=model_name,
+                messages=[
+                    {"role": "system", "content": "You are a senior Nepal CA audit partner. Follow instructions exactly. Do not invent amounts, evidence, or legal sections."},
+                    {"role": "user", "content": prompt}
+                ],
+                temperature=0.2,
+                max_tokens=8000,
+                stream=True
+            )
+            for chunk in stream:
+                if chunk.choices and chunk.choices[0].delta and chunk.choices[0].delta.content:
+                    full_text += chunk.choices[0].delta.content
+                    placeholder.markdown(full_text)
+            if full_text.strip():
+                placeholder.empty()
+                st.success(f"Generated using: {label}")
+                return full_text
+            else:
+                errors.append(f"{label}: empty response")
+        except Exception as e:
+            errors.append(f"{label}: {e}")
+            continue
+
     placeholder.empty()
-    if not full_text.strip():
-        raise ValueError("AI returned empty response. Try with shorter text.")
-    return full_text
+    raise RuntimeError("All models failed. " + " | ".join(errors))
 
 def display_result(result, tab_names):
     sections = result.split("### SECTION ")
@@ -92,7 +117,7 @@ def display_result(result, tab_names):
         st.markdown(result)
 
 def download_result(result, filename):
-    st.download_button("⬇️ Download Complete Review", result, file_name=filename, mime="text/markdown", use_container_width=True)
+    st.download_button("⬇️ Download Complete Review", result, file_name=filename, mime="text/markdown", use_container_width=True, key=filename+"_dl")
 
 def run_analysis(prompt, session_key, filename, tab_names):
     st.info("Senior audit review in progress... Live output below")
@@ -101,7 +126,7 @@ def run_analysis(prompt, session_key, filename, tab_names):
         st.session_state[session_key] = result
     except Exception as e:
         st.error(f"Review failed: {e}")
-        st.warning("Check: 1) Model is gemini-2.5-flash 2) API key is valid 3) Try a small paragraph first")
+        st.warning("Check: 1) GROQ_API_KEY in Secrets is correct 2) Reboot app after saving Secrets 3) Try small paragraph first")
         return
     st.success("Review completed.")
     display_result(st.session_state[session_key], tab_names)
@@ -112,15 +137,20 @@ st.title("⚖️ AUDIT QUALITY & INTELLIGENCE SYSTEM")
 st.caption("Professional Audit Documentation | Nepal | IFRS / NFRS | ISA / IIA")
 st.divider()
 st.sidebar.title("⚙️ Quality Control Panel")
+st.sidebar.success("AI: Groq Auto-Fallback ON")
+st.sidebar.caption("1. Llama 3.3 70B\n2. Llama 3.1 8B\n3. Gemini Lite (backup)")
 dialect = st.sidebar.selectbox("English Language", ["British English", "American English"])
 entity_type = st.sidebar.selectbox("Entity Type", ["Private Limited Company","Public Limited Company","Bank and Financial Institution","Insurance Company","Hydropower Company","Manufacturing Company","Trading Company","Cooperative","NGO / INGO","Other"])
 financial_year = st.sidebar.text_input("Financial Year", value="2082/83")
 st.sidebar.divider()
 st.sidebar.caption("AI review does not replace auditor's professional judgement.")
+if st.sidebar.button("Logout"):
+    st.session_state.clear()
+    st.rerun()
 
 node1, node2, node3 = st.tabs(["📝 ML & IAR MAKER", "📚 NTA REVIEW", "🔍 ML / IAR REVIEWER"])
 
-# NODE 1: ML & IAR MAKER - IAR = Internal Audit Report
+# NODE 1
 with node1:
     st.header("📝 Management Letter & Internal Audit Report (IAR) Maker")
     st.write("Generate audit observations and Internal Audit Reports. **IAR here means Internal Audit Report.**")
@@ -185,7 +215,7 @@ Blank template: Management Response: Responsible Person: Target Date: + Overall 
 """
                 run_analysis(prompt, "iar_maker_result", "Internal_Audit_Report_Result.md", ["Heading","Executive Summary","Scope & Objectives","Detailed Finding","Risk & Recommendation","Management Response"])
 
-# NODE 2: NTA REVIEWER
+# NODE 2
 with node2:
     st.header("📚 Notes to Accounts - Technical Reviewer")
     st.write("Upload financial statement notes in Word or TXT for strict IFRS/NFRS review. Review in small sections for speed.")
@@ -231,7 +261,7 @@ SOURCE DOCUMENT:
         except Exception as e:
             st.error(f"Document processing error: {e}")
 
-# NODE 3: ML / IAR REVIEWER - IAR = Internal Audit Report
+# NODE 3
 with node3:
     st.header("🔍 Management Letter / Internal Audit Report Reviewer")
     st.write("Strict senior partner review. **IAR = Internal Audit Report.**")
